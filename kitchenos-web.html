@@ -1,0 +1,632 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<title>KitchenOS</title>
+<style>
+  :root {
+    --green: #0D8A5A;
+    --green-dark: #0A6E48;
+    --green-light: #E3F5EC;
+    --bg: #FFFFFF;
+    --surface: #F5F6F7;
+    --surface-variant: #EDEEEF;
+    --text: #1A1C1E;
+    --text-secondary: #6B7075;
+    --time: #2D7DD2;
+    --speed: #DB6A2E;
+    --temp: #D64545;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", Roboto, sans-serif;
+    overscroll-behavior: none;
+  }
+  #app {
+    min-height: 100vh;
+    padding: calc(20px + env(safe-area-inset-top)) 20px calc(20px + env(safe-area-inset-bottom));
+    display: flex; flex-direction: column;
+  }
+  .screen { display: none; flex: 1; flex-direction: column; }
+  .screen.active { display: flex; }
+
+  h1.brand { font-size: 30px; font-weight: 800; color: var(--green); margin: 0 0 4px; }
+  .subtitle { color: var(--text-secondary); font-size: 15px; margin-bottom: 24px; }
+
+  .card { background: var(--surface); border-radius: 20px; padding: 18px; margin-bottom: 14px; }
+
+  input[type=text] {
+    width: 100%; padding: 16px; font-size: 17px; border-radius: 16px;
+    border: 2px solid var(--surface-variant); background: var(--surface);
+    color: var(--text); outline: none;
+  }
+  input[type=text]:focus { border-color: var(--green); }
+
+  button {
+    font-family: inherit; border: none; cursor: pointer;
+    border-radius: 18px; font-weight: 700; transition: opacity .15s;
+  }
+  button:active { opacity: .7; }
+  button:disabled { opacity: .4; }
+
+  .btn-big {
+    width: 100%; padding: 20px; font-size: 19px; color: white;
+    background: var(--green); display: flex; align-items: center; justify-content: center; gap: 10px;
+    margin-top: 10px;
+  }
+  .btn-big.secondary { background: var(--surface-variant); color: var(--text); }
+  .btn-big.blue { background: var(--time); }
+  .btn-outline {
+    width: 100%; padding: 16px; font-size: 16px; background: white;
+    border: 2px solid var(--surface-variant); color: var(--text); margin-top: 10px;
+  }
+
+  .row { display: flex; gap: 10px; }
+  .row > * { flex: 1; }
+
+  #error-banner {
+    background: #FDECEC; color: #B3261E; padding: 14px 16px; border-radius: 14px;
+    margin-bottom: 14px; font-size: 15px; display: none;
+  }
+
+  .spinner {
+    width: 22px; height: 22px; border: 3px solid rgba(255,255,255,.4);
+    border-top-color: white; border-radius: 50%; animation: spin .8s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* Checklist */
+  #checklist-title { font-size: 26px; font-weight: 800; margin: 0 0 4px; }
+  #checklist-meta { color: var(--text-secondary); margin-bottom: 18px; }
+  .ingredient-item {
+    display: flex; align-items: center; gap: 14px; padding: 14px 4px;
+    border-bottom: 1px solid var(--surface-variant); font-size: 18px;
+  }
+  .ingredient-item input { width: 26px; height: 26px; accent-color: var(--green); }
+  #ingredient-list { flex: 1; overflow-y: auto; }
+
+  /* Guided mode */
+  #guided-header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+  #guided-title { font-size: 20px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #guided-step-label { font-size: 16px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
+  #progress-bar-bg { background: var(--surface-variant); border-radius: 8px; height: 9px; margin: 10px 0 18px; overflow: hidden; }
+  #progress-bar-fill { background: var(--green); height: 100%; border-radius: 8px; transition: width .3s; }
+
+  #guided-content { flex: 1; display: flex; gap: 18px; min-height: 0; }
+  #guided-image {
+    flex: 4; border-radius: 20px; background: var(--surface) center/cover no-repeat;
+    display: flex; align-items: center; justify-content: center; font-size: 60px;
+  }
+  #guided-step-text {
+    flex: 5; display: flex; align-items: center; font-size: 24px; font-weight: 600;
+    line-height: 1.35; overflow-y: auto;
+  }
+
+  #command-cards { display: flex; gap: 10px; margin: 16px 0; }
+  .cmd-card { flex: 1; background: var(--surface); border-radius: 16px; padding: 14px 6px; text-align: center; }
+  .cmd-card .icon { font-size: 22px; }
+  .cmd-card .label { font-size: 11px; font-weight: 700; color: #9AA0A6; letter-spacing: .5px; margin: 4px 0 2px; }
+  .cmd-card .value { font-size: 20px; font-weight: 800; color: #C7CACD; }
+  .cmd-card.filled.time .value { color: var(--time); }
+  .cmd-card.filled.speed .value { color: var(--speed); }
+  .cmd-card.filled.temp .value { color: var(--temp); }
+
+  /* Modal */
+  #modal-overlay {
+    display: none; position: fixed; inset: 0; background: rgba(0,0,0,.4);
+    align-items: center; justify-content: center; padding: 24px; z-index: 50;
+  }
+  #modal-overlay.active { display: flex; }
+  #modal-box { background: white; border-radius: 22px; padding: 26px; max-width: 340px; width: 100%; text-align: center; }
+  #modal-box h3 { margin: 0 0 8px; font-size: 20px; }
+  #modal-box p { color: var(--text-secondary); margin: 0 0 18px; font-size: 15px; }
+
+  .top-link { color: var(--green); font-weight: 600; text-decoration: none; font-size: 15px; }
+</style>
+</head>
+<body>
+<div id="app">
+
+  <!-- SCREEN 1: HOME / IMPORT -->
+  <div class="screen active" id="screen-home">
+    <h1 class="brand">KitchenOS</h1>
+    <div class="subtitle">Ricette guidate stile Bimby, direttamente dal tuo iPhone</div>
+
+    <div id="error-banner"></div>
+
+    <div class="card">
+      <div style="font-weight:700; margin-bottom:10px;">1. Trova la ricetta</div>
+      <a class="top-link" href="https://www.ricetteperbimby.it/ricette" target="_blank" rel="noopener">
+        Apri ricetteperbimby.it in una nuova scheda →
+      </a>
+      <div style="color:var(--text-secondary); font-size:14px; margin-top:8px;">
+        Cerca la ricetta che vuoi, aprila, poi copia il link della pagina (icona condividi → Copia).
+      </div>
+    </div>
+
+    <div class="card">
+      <div style="font-weight:700; margin-bottom:10px;">2. Incolla il link qui</div>
+      <input type="text" id="url-input" placeholder="https://www.ricetteperbimby.it/ricette/...">
+      <button class="btn-outline" id="paste-btn">📋 Incolla dagli appunti</button>
+    </div>
+
+    <button class="btn-big" id="import-btn">
+      <span id="import-btn-label">▶ INIZIA RICETTA GUIDATA</span>
+    </button>
+  </div>
+
+  <!-- SCREEN 2: CHECKLIST -->
+  <div class="screen" id="screen-checklist">
+    <div id="checklist-title"></div>
+    <div id="checklist-meta"></div>
+    <div id="ingredient-list"></div>
+    <button class="btn-big" id="start-guided-btn">INIZIA →</button>
+    <button class="btn-outline" id="back-home-btn">← Torna alla ricerca</button>
+  </div>
+
+  <!-- SCREEN 3: GUIDED MODE -->
+  <div class="screen" id="screen-guided">
+    <div id="guided-header">
+      <div id="guided-title"></div>
+      <div id="guided-step-label"></div>
+    </div>
+    <div id="progress-bar-bg"><div id="progress-bar-fill"></div></div>
+
+    <div id="guided-content">
+      <div id="guided-image">🍲</div>
+      <div id="guided-step-text"></div>
+    </div>
+
+    <div id="command-cards">
+      <div class="cmd-card time" id="card-time">
+        <div class="icon">⏱</div><div class="label">TEMPO</div><div class="value" id="value-time">—</div>
+      </div>
+      <div class="cmd-card speed" id="card-speed">
+        <div class="icon">⚡</div><div class="label">VELOCITÀ</div><div class="value" id="value-speed">—</div>
+      </div>
+      <div class="cmd-card temp" id="card-temp">
+        <div class="icon">🌡</div><div class="label">TEMPERATURA</div><div class="value" id="value-temp">—</div>
+      </div>
+    </div>
+
+    <div class="row">
+      <button class="btn-big secondary" id="prev-btn">◀ INDIETRO</button>
+      <button class="btn-big blue" id="timer-btn">▶ TIMER</button>
+      <button class="btn-big" id="next-btn">FATTO ✔</button>
+    </div>
+  </div>
+
+</div>
+
+<div id="modal-overlay">
+  <div id="modal-box">
+    <h3>Passaggio completato</h3>
+    <p>Il timer è terminato. Puoi passare al prossimo passaggio.</p>
+    <button class="btn-big" id="modal-ok-btn">OK</button>
+  </div>
+</div>
+
+<script>
+"use strict";
+
+/* =========================================================================
+   CONFIG
+   ========================================================================= */
+// Proxy CORS pubblico usato per bypassare la restrizione CORS del browser
+// (Safari non permette a JS di leggere l'HTML di un altro dominio a meno
+// che quel dominio non lo autorizzi esplicitamente). Vedi README per come
+// sostituirlo con un proxy tuo (Cloudflare Worker), più affidabile.
+const CORS_PROXY = "https://api.allorigins.win/raw?url=";
+
+/* =========================================================================
+   UTIL: durata da testo italiano
+   ========================================================================= */
+function parseItalianDuration(text) {
+  const h = /(\d+)\s*(ore|ora|h)\b/i.exec(text);
+  const m = /(\d+)\s*(minuti|minuto|min)\b/i.exec(text);
+  const s = /(\d+)\s*(secondi|secondo|sec)\b/i.exec(text);
+  if (!h && !m && !s) return null;
+  const hours = h ? parseInt(h[1], 10) : 0;
+  const minutes = m ? parseInt(m[1], 10) : 0;
+  const seconds = s ? parseInt(s[1], 10) : 0;
+  return hours * 3600 + minutes * 60 + seconds;
+}
+
+/* =========================================================================
+   BIMBY COMMAND PARSER: estrae tempo/velocità/temperatura/direzione/modalità
+   dal testo libero di un passaggio.
+   ========================================================================= */
+const MODE_PATTERNS = [
+  ["Turbo", /\bturbo\b/i],
+  ["Impasto", /\bimpasto\b|\bfunzione\s+impasto\b/i],
+  ["Soft", /\bsoft\b/i],
+  ["Varoma", /\bvaroma\b/i],
+  ["Spatola", /\bspatola\b/i],
+  ["Farfalla", /\bfarfalla\b/i],
+];
+
+function parseBimbyStep(index, rawText) {
+  const text = rawText.trim();
+
+  const seconds = parseItalianDuration(text);
+
+  const speedMatch = /vel(?:ocità|\.)?\s*(turbo|soft|\d{1,2})/i.exec(text);
+  const speed = speedMatch ? capitalize(speedMatch[1]) : null;
+
+  const tempMatch = /(\d{2,3})\s*°|\bvaroma\b/i.exec(text);
+  let temperature = null;
+  if (tempMatch) temperature = tempMatch[1] ? tempMatch[1] + "°" : "Varoma";
+
+  const direction = /antiorari[oa]|senso\s+antiorario/i.test(text) ? "antiorario" : "normale";
+
+  let mode = null;
+  for (const [label, re] of MODE_PATTERNS) {
+    if (re.test(text)) { mode = label; break; }
+  }
+
+  return { index, text, timerSeconds: seconds, speed, temperature, direction, mode };
+}
+
+function capitalize(v) {
+  if (!v) return v;
+  return v.charAt(0).toUpperCase() + v.slice(1).toLowerCase();
+}
+
+/* =========================================================================
+   HTML RECIPE PARSER
+   Stessa strategia della versione Flutter: ricerca per label testuali e tag
+   semantici (h1/h2/h3/ul/ol), non per classi CSS (più resistente a un
+   redesign del sito).
+   ========================================================================= */
+function directText(el) {
+  let out = "";
+  el.childNodes.forEach(n => { if (n.nodeType === Node.TEXT_NODE) out += n.textContent; });
+  return out.trim();
+}
+
+function valueAfterLabel(doc, label) {
+  const all = doc.body ? doc.body.querySelectorAll("*") : [];
+  for (const el of all) {
+    if (directText(el).toLowerCase() === label.toLowerCase()) {
+      const sib = el.nextElementSibling;
+      const val = sib ? sib.textContent.trim() : "";
+      if (val) return val;
+    }
+  }
+  return null;
+}
+
+function findHeadingContaining(doc, needle) {
+  for (const tag of ["h2", "h3"]) {
+    for (const el of doc.querySelectorAll(tag)) {
+      if (el.textContent.trim().toLowerCase().includes(needle)) return el;
+    }
+  }
+  return null;
+}
+
+function findHeadingStartingWithAny(doc, prefixes) {
+  for (const tag of ["h2", "h3"]) {
+    for (const el of doc.querySelectorAll(tag)) {
+      const t = el.textContent.trim().toLowerCase();
+      if (prefixes.some(p => t.startsWith(p) || t.includes(p))) return el;
+    }
+  }
+  return null;
+}
+
+function nextListAfter(heading) {
+  let sib = heading.nextElementSibling;
+  let hops = 0;
+  while (sib && hops < 6) {
+    if (sib.tagName === "UL" || sib.tagName === "OL") return sib;
+    const nested = sib.querySelector && sib.querySelector("ul, ol");
+    if (nested) return nested;
+    sib = sib.nextElementSibling;
+    hops++;
+  }
+  return null;
+}
+
+const INGREDIENT_RE = /^([\d.,/]+)?\s*(g|kg|ml|l|cucchiaino|cucchiai|cucchiaio|tazze?|bustine?|bustina|pizzichi?|pizzico|q\.b\.)?\s*(.*)$/i;
+
+function parseRecipeFromHtml(html, sourceUrl) {
+  const doc = new DOMParser().parseFromString(html, "text/html");
+
+  const h1 = doc.querySelector("h1");
+  const ogTitle = doc.querySelector('meta[property="og:title"]');
+  const title = (h1 && h1.textContent.trim()) || (ogTitle && ogTitle.content) || null;
+  if (!title) throw new Error("Titolo ricetta non trovato: la pagina potrebbe non essere una scheda ricetta valida.");
+
+  const ogImage = doc.querySelector('meta[property="og:image"]');
+  const imgTag = doc.querySelector('img[src*="foto-ricette"]');
+  const image = (ogImage && ogImage.content) || (imgTag && imgTag.getAttribute("src")) || null;
+
+  const difficulty = valueAfterLabel(doc, "Difficoltà") || "—";
+  const portions = valueAfterLabel(doc, "Quantità");
+
+  const ingHeading = findHeadingContaining(doc, "ingredienti");
+  const ingList = ingHeading ? nextListAfter(ingHeading) : null;
+  const ingredients = ingList ? Array.from(ingList.querySelectorAll("li")).map(li => {
+    const raw = li.textContent.trim();
+    const m = INGREDIENT_RE.exec(raw);
+    return { rawText: raw, name: (m && m[3] ? m[3].trim() : raw), checked: false };
+  }) : [];
+
+  const stepHeading = findHeadingStartingWithAny(doc, ["come fare", "procedimento", "preparazione"]);
+  const stepList = stepHeading ? nextListAfter(stepHeading) : null;
+  const stepsRaw = stepList ? Array.from(stepList.querySelectorAll("li")).map(li => li.textContent.trim()) : [];
+  const steps = stepsRaw.map((t, i) => parseBimbyStep(i + 1, t));
+
+  if (ingredients.length === 0 || steps.length === 0) {
+    throw new Error("Ingredienti o procedimento non trovati in questa pagina.");
+  }
+
+  return { title, image, difficulty, portions, ingredients, steps, sourceUrl };
+}
+
+/* =========================================================================
+   FETCH via proxy CORS
+   ========================================================================= */
+async function fetchRecipeHtml(url) {
+  const res = await fetch(CORS_PROXY + encodeURIComponent(url));
+  if (!res.ok) throw new Error("Impossibile scaricare la pagina (HTTP " + res.status + ").");
+  return await res.text();
+}
+
+/* =========================================================================
+   STATO APP + NAVIGAZIONE SCHERMATE
+   ========================================================================= */
+const state = {
+  recipe: null,
+  stepIndex: 0,
+  timerRemaining: null,
+  timerRunning: false,
+  timerHandle: null,
+};
+
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+
+function showError(msg) {
+  const el = document.getElementById("error-banner");
+  el.textContent = msg;
+  el.style.display = msg ? "block" : "none";
+}
+
+/* ---- Import ---- */
+const importBtn = document.getElementById("import-btn");
+const importLabel = document.getElementById("import-btn-label");
+
+document.getElementById("paste-btn").addEventListener("click", async () => {
+  try {
+    const text = await navigator.clipboard.readText();
+    if (text) document.getElementById("url-input").value = text.trim();
+  } catch (e) {
+    showError("Non riesco ad accedere agli appunti: incolla il link a mano nel campo.");
+  }
+});
+
+importBtn.addEventListener("click", async () => {
+  const url = document.getElementById("url-input").value.trim();
+  showError("");
+  if (!url || !url.includes("ricetteperbimby.it")) {
+    showError("Incolla un link valido di una ricetta da ricetteperbimby.it");
+    return;
+  }
+  importBtn.disabled = true;
+  importLabel.innerHTML = '<span class="spinner"></span>';
+  try {
+    const html = await fetchRecipeHtml(url);
+    const recipe = parseRecipeFromHtml(html, url);
+    state.recipe = recipe;
+    renderChecklist();
+    showScreen("screen-checklist");
+  } catch (e) {
+    showError("Non sono riuscito a leggere questa ricetta. " + e.message);
+  } finally {
+    importBtn.disabled = false;
+    importLabel.textContent = "▶ INIZIA RICETTA GUIDATA";
+  }
+});
+
+/* ---- Checklist ---- */
+function renderChecklist() {
+  const r = state.recipe;
+  document.getElementById("checklist-title").textContent = r.title;
+  document.getElementById("checklist-meta").textContent =
+    r.ingredients.length + " ingredienti · " + r.steps.length + " passaggi · Difficoltà: " + r.difficulty;
+
+  const list = document.getElementById("ingredient-list");
+  list.innerHTML = "";
+  r.ingredients.forEach((ing, i) => {
+    const row = document.createElement("label");
+    row.className = "ingredient-item";
+    row.innerHTML = `<input type="checkbox" data-i="${i}"><span>${escapeHtml(ing.rawText)}</span>`;
+    list.appendChild(row);
+  });
+}
+
+document.getElementById("back-home-btn").addEventListener("click", () => {
+  state.recipe = null;
+  showScreen("screen-home");
+});
+
+document.getElementById("start-guided-btn").addEventListener("click", () => {
+  state.stepIndex = 0;
+  stopTimer();
+  renderGuided(true);
+  showScreen("screen-guided");
+});
+
+/* ---- Guided mode ---- */
+function currentStep() { return state.recipe.steps[state.stepIndex]; }
+
+function renderGuided(speak) {
+  const r = state.recipe;
+  const step = currentStep();
+  const total = r.steps.length;
+
+  document.getElementById("guided-title").textContent = r.title;
+  document.getElementById("guided-step-label").textContent = `Passo ${state.stepIndex + 1} di ${total}`;
+  document.getElementById("progress-bar-fill").style.width = ((state.stepIndex + 1) / total * 100) + "%";
+
+  const imageEl = document.getElementById("guided-image");
+  if (r.image) {
+    imageEl.style.backgroundImage = `url("${r.image}")`;
+    imageEl.textContent = "";
+  } else {
+    imageEl.style.backgroundImage = "";
+    imageEl.textContent = "🍲";
+  }
+
+  document.getElementById("guided-step-text").textContent = step.text;
+
+  updateCommandCard("card-speed", "value-speed", step.speed, "speed");
+  updateCommandCard("card-temp", "value-temp", step.temperature, "temp");
+
+  document.getElementById("prev-btn").disabled = state.stepIndex === 0;
+  document.getElementById("next-btn").textContent = state.stepIndex === total - 1 ? "FATTO ✔" : "FATTO / AVANTI";
+
+  updateTimerUI();
+
+  if (speak) speakStep(step.text);
+}
+
+/* Aggiorna solo la card TEMPO e il pulsante timer: chiamata ad ogni tick del
+   countdown, senza toccare titolo/immagine/testo (e senza ripetere il TTS). */
+function updateTimerUI() {
+  const step = currentStep();
+  const display = state.timerRemaining !== null
+    ? formatMMSS(state.timerRemaining)
+    : (step.timerSeconds ? formatMMSS(step.timerSeconds) : null);
+  updateCommandCard("card-time", "value-time", display, "time");
+
+  document.getElementById("timer-btn").disabled = !step.timerSeconds || state.timerRunning;
+  document.getElementById("timer-btn").textContent = state.timerRunning ? "⏳ IN CORSO..." : "▶ AVVIA TIMER";
+}
+
+function updateCommandCard(cardId, valueId, value, cls) {
+  const card = document.getElementById(cardId);
+  const valueEl = document.getElementById(valueId);
+  if (value) {
+    card.classList.add("filled");
+    valueEl.textContent = value;
+  } else {
+    card.classList.remove("filled");
+    valueEl.textContent = "—";
+  }
+}
+
+function formatMMSS(totalSeconds) {
+  const m = Math.floor(totalSeconds / 60).toString().padStart(2, "0");
+  const s = Math.floor(totalSeconds % 60).toString().padStart(2, "0");
+  return `${m}:${s}`;
+}
+
+document.getElementById("prev-btn").addEventListener("click", () => {
+  stopTimer();
+  if (state.stepIndex > 0) { state.stepIndex--; state.timerRemaining = null; renderGuided(true); }
+});
+
+document.getElementById("next-btn").addEventListener("click", () => {
+  stopTimer();
+  const total = state.recipe.steps.length;
+  if (state.stepIndex < total - 1) {
+    state.stepIndex++;
+    state.timerRemaining = null;
+    renderGuided(true);
+  } else {
+    // fine ricetta
+    state.recipe = null;
+    showScreen("screen-home");
+  }
+});
+
+document.getElementById("timer-btn").addEventListener("click", () => {
+  unlockAudio(); // sblocca l'audio su iOS al primo tocco utile
+  startTimer();
+});
+
+function startTimer() {
+  const step = currentStep();
+  if (!step.timerSeconds) return;
+  stopTimer();
+  state.timerRemaining = state.timerRemaining ?? step.timerSeconds;
+  state.timerRunning = true;
+  updateTimerUI();
+
+  state.timerHandle = setInterval(() => {
+    state.timerRemaining--;
+    if (state.timerRemaining <= 0) {
+      stopTimer();
+      state.timerRemaining = 0;
+      onTimerCompleted();
+    }
+    updateTimerUI();
+  }, 1000);
+}
+
+function stopTimer() {
+  if (state.timerHandle) clearInterval(state.timerHandle);
+  state.timerHandle = null;
+  state.timerRunning = false;
+}
+
+function onTimerCompleted() {
+  playBeep();
+  if (navigator.vibrate) navigator.vibrate([200, 100, 200]); // no-op su iOS Safari, utile su Android
+  document.getElementById("modal-overlay").classList.add("active");
+}
+
+document.getElementById("modal-ok-btn").addEventListener("click", () => {
+  document.getElementById("modal-overlay").classList.remove("active");
+});
+
+/* ---- Audio: beep generato via Web Audio (niente file esterni) ---- */
+let audioCtx = null;
+function unlockAudio() {
+  if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+  if (audioCtx.state === "suspended") audioCtx.resume();
+}
+function playBeep() {
+  if (!audioCtx) return;
+  for (let i = 0; i < 3; i++) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.frequency.value = 880;
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    const start = audioCtx.currentTime + i * 0.45;
+    gain.gain.setValueAtTime(0.2, start);
+    gain.gain.exponentialRampToValueAtTime(0.001, start + 0.35);
+    osc.start(start);
+    osc.stop(start + 0.35);
+  }
+}
+
+/* ---- Text-to-speech (lettura passo, Web Speech API) ---- */
+function speakStep(text) {
+  if (!("speechSynthesis" in window)) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = "it-IT";
+  u.rate = 0.95;
+  window.speechSynthesis.speak(u);
+}
+
+/* ---- util ---- */
+function escapeHtml(s) {
+  return s.replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+}
+</script>
+</body>
+</html>
