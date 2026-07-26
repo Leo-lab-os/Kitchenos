@@ -93,7 +93,7 @@
 
   /* Guided mode */
   #guided-header { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
-  #guided-title { font-size: 20px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #guided-title { flex: 1; min-width: 0; font-size: 20px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   #guided-step-label { font-size: 16px; font-weight: 600; color: var(--text-secondary); white-space: nowrap; }
   #progress-bar-bg { background: var(--surface-variant); border-radius: 8px; height: 9px; margin: 10px 0 18px; overflow: hidden; }
   #progress-bar-fill { background: var(--green); height: 100%; border-radius: 8px; transition: width .3s; }
@@ -118,14 +118,51 @@
   .cmd-card.filled.temp .value { color: var(--temp); }
 
   /* Modal */
-  #modal-overlay {
+  #modal-overlay, .modal-overlay {
     display: none; position: fixed; inset: 0; background: rgba(0,0,0,.4);
     align-items: center; justify-content: center; padding: 24px; z-index: 50;
   }
-  #modal-overlay.active { display: flex; }
-  #modal-box { background: white; border-radius: 22px; padding: 26px; max-width: 340px; width: 100%; text-align: center; }
-  #modal-box h3 { margin: 0 0 8px; font-size: 20px; }
-  #modal-box p { color: var(--text-secondary); margin: 0 0 18px; font-size: 15px; }
+  #modal-overlay.active, .modal-overlay.active { display: flex; }
+  #modal-box, .modal-box { background: white; border-radius: 22px; padding: 26px; max-width: 340px; width: 100%; text-align: center; }
+  #modal-box h3, .modal-box h3 { margin: 0 0 8px; font-size: 20px; }
+  #modal-box p, .modal-box p { color: var(--text-secondary); margin: 0 0 18px; font-size: 15px; }
+
+  /* Variante per il pop-up "procedimento completo": più larga, alta,
+     scrollabile, testo allineato a sinistra (è un elenco, non un messaggio). */
+  .modal-box.wide {
+    max-width: 480px;
+    max-height: 80vh;
+    display: flex;
+    flex-direction: column;
+    text-align: left;
+  }
+  .modal-box.wide h3 { text-align: center; }
+  #info-step-list {
+    overflow-y: auto;
+    flex: 1;
+    margin: 6px 0 16px;
+    padding-right: 4px;
+  }
+  .info-step-row {
+    display: flex; gap: 12px; padding: 12px 0;
+    border-bottom: 1px solid var(--surface-variant);
+  }
+  .info-step-row .info-step-num {
+    flex: none; width: 28px; height: 28px; border-radius: 50%;
+    background: var(--surface-variant); color: var(--text-secondary);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 13px; font-weight: 700;
+  }
+  .info-step-row.current .info-step-num { background: var(--green); color: white; }
+  .info-step-row .info-step-text { font-size: 15px; line-height: 1.4; }
+  .info-step-row.current .info-step-text { font-weight: 700; color: var(--text); }
+
+  #info-btn {
+    flex: none; width: 34px; height: 34px; border-radius: 50%;
+    background: var(--surface-variant); color: var(--text-secondary);
+    font-size: 17px; font-weight: 700; display: flex; align-items: center; justify-content: center;
+    border: none; padding: 0;
+  }
 
   .top-link { color: var(--green); font-weight: 600; text-decoration: none; font-size: 15px; }
 </style>
@@ -174,6 +211,7 @@
   <div class="screen" id="screen-guided">
     <div id="guided-header">
       <div id="guided-title"></div>
+      <button id="info-btn" title="Vedi tutto il procedimento">ⓘ</button>
       <div id="guided-step-label"></div>
     </div>
     <div id="progress-bar-bg"><div id="progress-bar-fill"></div></div>
@@ -209,6 +247,14 @@
     <h3>Passaggio completato</h3>
     <p>Il timer è terminato. Puoi passare al prossimo passaggio.</p>
     <button class="btn-big" id="modal-ok-btn">OK</button>
+  </div>
+</div>
+
+<div class="modal-overlay" id="info-modal-overlay">
+  <div class="modal-box wide">
+    <h3 id="info-modal-title">Procedimento completo</h3>
+    <div id="info-step-list"></div>
+    <button class="btn-big secondary" id="info-close-btn">Chiudi</button>
   </div>
 </div>
 
@@ -604,6 +650,43 @@ function onTimerCompleted() {
 document.getElementById("modal-ok-btn").addEventListener("click", () => {
   document.getElementById("modal-overlay").classList.remove("active");
 });
+
+/* ---- Pop-up "procedimento completo" ---- */
+document.getElementById("info-btn").addEventListener("click", () => {
+  renderInfoModal();
+  document.getElementById("info-modal-overlay").classList.add("active");
+});
+
+document.getElementById("info-close-btn").addEventListener("click", () => {
+  document.getElementById("info-modal-overlay").classList.remove("active");
+});
+
+// Tocco fuori dal riquadro = chiudi (comodo su iPhone, un pollice solo)
+document.getElementById("info-modal-overlay").addEventListener("click", (e) => {
+  if (e.target.id === "info-modal-overlay") {
+    document.getElementById("info-modal-overlay").classList.remove("active");
+  }
+});
+
+function renderInfoModal() {
+  const r = state.recipe;
+  document.getElementById("info-modal-title").textContent = r.title;
+
+  const list = document.getElementById("info-step-list");
+  list.innerHTML = "";
+  r.steps.forEach((step, i) => {
+    const row = document.createElement("div");
+    row.className = "info-step-row" + (i === state.stepIndex ? " current" : "");
+    row.innerHTML =
+      `<div class="info-step-num">${i + 1}</div>` +
+      `<div class="info-step-text">${escapeHtml(step.text)}</div>`;
+    list.appendChild(row);
+  });
+
+  // Porta subito in vista il passo corrente, utile su ricette lunghe
+  const currentRow = list.querySelector(".info-step-row.current");
+  if (currentRow) currentRow.scrollIntoView({ block: "center" });
+}
 
 /* ---- Audio: beep generato via Web Audio (niente file esterni) ---- */
 let audioCtx = null;
