@@ -218,11 +218,14 @@
 /* =========================================================================
    CONFIG
    ========================================================================= */
-// Proxy CORS pubblico usato per bypassare la restrizione CORS del browser
-// (Safari non permette a JS di leggere l'HTML di un altro dominio a meno
-// che quel dominio non lo autorizzi esplicitamente). Vedi README per come
-// sostituirlo con un proxy tuo (Cloudflare Worker), più affidabile.
-const CORS_PROXY = "https://api.allorigins.win/raw?url=";
+// Proxy CORS usati per bypassare la restrizione CORS del browser (Safari non
+// permette a JS di leggere l'HTML di un altro dominio a meno che quel
+// dominio non lo autorizzi esplicitamente). I servizi gratuiti pubblici non
+// hanno garanzie di uptime, quindi ne proviamo più di uno in sequenza.
+const CORS_PROXIES = [
+  url => "https://corsproxy.io/?url=" + encodeURIComponent(url),
+  url => "https://api.codetabs.com/v1/proxy/?quest=" + encodeURIComponent(url),
+];
 
 /* =========================================================================
    UTIL: durata da testo italiano
@@ -375,9 +378,20 @@ function parseRecipeFromHtml(html, sourceUrl) {
    FETCH via proxy CORS
    ========================================================================= */
 async function fetchRecipeHtml(url) {
-  const res = await fetch(CORS_PROXY + encodeURIComponent(url));
-  if (!res.ok) throw new Error("Impossibile scaricare la pagina (HTTP " + res.status + ").");
-  return await res.text();
+  let lastError = null;
+  for (const buildProxyUrl of CORS_PROXIES) {
+    try {
+      const res = await fetch(buildProxyUrl(url));
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      const html = await res.text();
+      if (!html || html.length < 200) throw new Error("risposta vuota o troppo corta");
+      return html;
+    } catch (e) {
+      lastError = e;
+      // prova il proxy successivo
+    }
+  }
+  throw new Error("tutti i proxy disponibili hanno fallito (" + (lastError ? lastError.message : "errore sconosciuto") + ")");
 }
 
 /* =========================================================================
